@@ -234,7 +234,7 @@ window.addEventListener('resize',drawSky);
 // Each row is a horizontal slice of the heart. The first six rows have a central gap.
 const edges=[99,64,43,27,15,8,5,5,8,15,26,40,58,79,102,128,154,180,205,228,249,266,281];
 const cut=[205,234,254,270,284,295];
-const phrases=['Я тебя люблю','I love you','Je t’aime','Ti amo','愛してる','Te amo','Ich liebe dich','사랑해','Seni seviyorum','Я тебе кохаю','我爱你','Eu te amo','Kocham cię','Σ’ αγαπώ','Ik hou van je','Anh yêu em','Jag älskar dig','Aku cinta kamu','ฉันรักเธอ','Te iubesc','Ես քեզ սիրում եմ','Miluji tě','მიყვარხარ','Te quiero','Szeretlek'];
+const phrases=['Я тебя люблю','I love you','Je t’aime','Ti amo','愛してる','Te amo','Ich liebe dich','사랑해','Seni seviyorum','Я тебе кохаю','我爱你','Eu te amo','Kocham cię','Σ’ αγαπώ','Ik hou van je','Anh yêu em','Jag älskar dig','Aku cinta kamu','Te dua','Te iubesc','Ես քեզ սիրում եմ','Miluji tě','მიყვარხარ','Te quiero','Szeretlek'];
 // One surface keeps glyphs, highlights and clipping in the same coordinate system.
 const ctx=heart.getContext('2d');
 const density=Math.min(3,Math.max(2,Math.ceil(Math.min(screen.width,screen.height,790)*devicePixelRatio/600)));
@@ -359,11 +359,9 @@ function draw(now){
       const y=16+word.row*21.35;
       ctx.save();
       // Constrain the glow to this phrase, even on mobile compositors.
-      if(glow>.02){
-        ctx.beginPath();
-        ctx.rect(word.x-word.width/2-5,y-17,word.width+10,24);
-        ctx.clip();
-      }
+      ctx.beginPath();
+      ctx.rect(word.x-word.width/2-4,y-17,word.width+8,23);
+      ctx.clip();
       ctx.translate(word.x,y);
       ctx.scale(word.scale,1);
       ctx.globalAlpha=reduced?1:clamp(age/.24);
