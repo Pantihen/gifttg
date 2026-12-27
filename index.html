@@ -47,7 +47,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:7px}
 
 .open #scene{display:flex}
 .open main{cursor:default}
-#heart{width:min(97vw,87vh,790px);width:min(97vw,87dvh,790px);height:auto;overflow:visible;display:block;flex:none}
+#heart{width:min(97vw,87vh,790px);width:min(97vw,87dvh,790px);height:auto;aspect-ratio:6/5;display:block;flex:none;pointer-events:none}
 #message{font:italic 500 clamp(20px,5.75vmin,36px)/1.35 Georgia,"Times New Roman",serif;color:#fff7f9;text-shadow:0 0 16px #ff3b6580;margin:0;opacity:0;letter-spacing:.01em}
 #message span{color:#ff415f;font-style:normal;font-size:.88em}
 #sound{display:none;position:fixed;bottom:max(10px,env(safe-area-inset-bottom));right:max(12px,env(safe-area-inset-right));width:44px;height:44px;place-items:center;border:0;background:#0008;border-radius:50%;color:#bbb}
@@ -103,7 +103,7 @@ button:focus-visible{outline:3px solid #fff;outline-offset:7px}
 </section>
 
 <section id="scene" aria-label="Я тебя люблю на разных языках">
-<svg id="heart" viewBox="0 0 600 500" aria-hidden="true"></svg>
+<canvas id="heart" width="1200" height="1000" aria-hidden="true"></canvas>
 <h1 id="message">Моя кошечка <span>♥</span></h1>
 </section>
 </main>
@@ -235,7 +235,14 @@ window.addEventListener('resize',drawSky);
 const edges=[99,64,43,27,15,8,5,5,8,15,26,40,58,79,102,128,154,180,205,228,249,266,281];
 const cut=[205,234,254,270,284,295];
 const phrases=['Я тебя люблю','I love you','Je t’aime','Ti amo','愛してる','Te amo','Ich liebe dich','사랑해','Seni seviyorum','Я тебе кохаю','我爱你','Eu te amo','Kocham cię','Σ’ αγαπώ','Ik hou van je','Anh yêu em','Jag älskar dig','Aku cinta kamu','ฉันรักเธอ','Te iubesc','Ես քեզ սիրում եմ','Miluji tě','მიყვარხარ','Te quiero','Szeretlek'];
-const ctx=document.createElement('canvas').getContext('2d');
+// One surface keeps glyphs, highlights and clipping in the same coordinate system.
+const ctx=heart.getContext('2d');
+const density=Math.min(3,Math.max(2,Math.ceil(Math.min(screen.width,screen.height,790)*devicePixelRatio/600)));
+heart.width=600*density;
+heart.height=500*density;
+ctx.scale(density,density);
+ctx.textAlign='center';
+ctx.direction='ltr';
 const family='Arial, Helvetica, sans-serif';
 ctx.font='bold 14px '+family;
 const widths=phrases.map(s=>ctx.measureText(s).width);
@@ -262,18 +269,7 @@ function line(row,left,right){
   let x=left;
   return best.map(i=>{
     const w=widths[i]*scale;
-    const node=document.createElementNS(heart.namespaceURI,'text');
-    node.setAttribute('x',x);
-    node.setAttribute('y',16+row*21.35);
-    node.setAttribute('font-family',family);
-    node.setAttribute('font-weight','bold');
-    node.setAttribute('font-size','14');
-    node.setAttribute('textLength',w);
-    node.setAttribute('lengthAdjust','spacingAndGlyphs');
-    node.textContent=phrases[i];
-    node.style.opacity=0;
-    heart.append(node);
-    const word={node,x:x+w/2,row};
+    const word={text:phrases[i],x:x+w/2,row,width:w,scale:w/widths[i],until:0};
     x+=w+gap;
     return word;
   });
@@ -299,17 +295,25 @@ for(let ring=0;rows.some(row=>row.length);ring++){
     }
   });
   if(!ring){
-    // Run from the cleft up the right lobe and back along the left edge.
-    const order=w=>{
-      const right=w.x>=300;
-      const x=right?w.x:600-w.x;
-      let rank=w.row+10;
-      if(w.row<6 && x<455)rank=6-w.row;
-      if(w.row===0)rank=6+(x-300)/100;
-      return right?rank:70-rank;
-    };
-    boundary.sort((a,b)=>order(a)-order(b));
-    sequence.push(...boundary);
+    // Use the physical ends of each row. A different fallback font can move a
+    // word across the midpoint, so never infer its side just from its centre.
+    const left=[],right=[],notchL=[],notchR=[],tip=[];
+    for(let r=0;r<edges.length;r++){
+      const group=boundary.filter(word=>word.row===r).sort((a,b)=>a.x-b.x);
+      if(r===0){
+        notchL.push(...group.filter(w=>w.x<300));
+        notchR.push(...group.filter(w=>w.x>=300));
+      }else if(group.length===1){
+        tip.push(group[0]);
+      }else if(group.length){
+        left.push(group.shift());
+        right.push(group.pop());
+        notchL.push(...group.filter(w=>w.x<300));
+        notchR.push(...group.filter(w=>w.x>=300).reverse());
+      }
+    }
+    const innerR=notchR.filter(w=>w.row>0).reverse();
+    sequence.push(...innerR,...notchR.filter(w=>w.row===0),...right,...tip,...left.reverse(),...notchL);
     continue;
   }
   const angle=w=>(Math.atan2(w.x-300,200-w.row*21.35)+Math.PI*2)%(Math.PI*2);
@@ -342,24 +346,34 @@ function draw(now){
   if(document.hidden)return;
   if(now-last>24 || !last){
     last=now;
-    const t=((now-start)/1000)%15.58;
+    const t=Math.max(0,now-start)/1000%15.58;
     if(!reduced)chooseGlows(t);
     const fade=clamp((15.12-t)/.86);
     heart.style.opacity=reduced?1:fade;
+    ctx.clearRect(0,0,600,500);
     for(const word of sequence){
       const age=t-word.at;
-      const a=reduced?1:clamp(age/.24);
+      if(!reduced && age<=0)break;
       const glow=word.until>t?Math.sin(Math.PI*clamp((word.until-t)/word.duration))**2:0;
       const c=reduced?1:clamp((age-.18)/.77)*(1-glow);
-      if(glow || word.lit){
-        word.node.style.textShadow=glow?'0 0 5px rgba(255,132,160,'+glow+'),0 0 10px rgba(255,47,98,'+glow*.85+')':'';
-        word.lit=glow>0;
+      const y=16+word.row*21.35;
+      ctx.save();
+      // Constrain the glow to this phrase, even on mobile compositors.
+      if(glow>.02){
+        ctx.beginPath();
+        ctx.rect(word.x-word.width/2-5,y-17,word.width+10,24);
+        ctx.clip();
       }
-      if(word.alpha!==a){word.node.style.opacity=a;word.alpha=a}
-      if(word.color!==c){
-        word.node.setAttribute('fill','rgb('+[255-Math.round(21*c),255-Math.round(193*c),255-Math.round(184*c)].join(',')+')');
-        word.color=c;
+      ctx.translate(word.x,y);
+      ctx.scale(word.scale,1);
+      ctx.globalAlpha=reduced?1:clamp(age/.24);
+      ctx.fillStyle='rgb('+[255-Math.round(21*c),255-Math.round(193*c),255-Math.round(184*c)].join(',')+')';
+      if(glow>.02){
+        ctx.shadowBlur=6*density;
+        ctx.shadowColor='rgba(255,132,165,'+glow+')';
       }
+      ctx.fillText(word.text,0,0);
+      ctx.restore();
     }
     const beat=Math.pow(Math.max(0,Math.sin((t-11.1)*5.45)),4);
     heart.style.transform='scale('+(1+.021*beat*clamp(t-10.9))+')';
